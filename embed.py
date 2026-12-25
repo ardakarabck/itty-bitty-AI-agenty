@@ -1,5 +1,5 @@
 import requests
-
+from pypdf import PdfReader
 
 def embed(text: str) -> list[float]:
     r = requests.post("http://localhost:11434/api/embed", json={"model": "embeddinggemma", "input": text})
@@ -14,11 +14,23 @@ def similarity(a, b) -> float:
     return dot / (size_a * size_b)
 
 
-question = a = embed("bird is flying")
-print(round(similarity(a, embed("bird is up in the air")), 3))
-print(round(similarity(a, embed("I need to pay my taxes")), 3))
+chunks = []
+for number, page in enumerate(PdfReader("mammal.pdf").pages, start=1):
+    text = page.extract_text()
+    for i in range(0, len(text), 800):
+        piece = text[i:i + 1000]        # 1000 letters, overlapping the next piece by 200
+        if piece.strip():
+            chunks.append(f"[mammal.pdf, page {number}]\n{piece}")   # which variable is the page number?
 
-print("numbers per sentence:", len(question))
+index = [(chunk, embed(chunk)) for chunk in chunks]
+print("loaded", len(chunks), "pieces from mammal.pdf")
 
-for s in ["His favorite meal is pizza.", "Python is a programming language.", "The car needs new tires."]:
-    print(round(similarity(question, embed(s)), 3), s)
+n_max = 3
+def search_docs(query: str) -> str:
+    q = embed(query)
+    ranked = sorted(index, key=lambda item: similarity(q, item[1]), reverse=True)
+    return "\n\n".join(chunk for chunk, _ in ranked[:n_max])   # how many of the best pieces to return? try 2
+
+
+if __name__ == "__main__":
+    print(search_docs(input("search> ")))

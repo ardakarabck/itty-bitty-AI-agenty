@@ -1,7 +1,8 @@
 import datetime
-from time import time
 import requests
 import os
+import re
+from embed import search_docs
 
 URL = "http://localhost:11434/api/chat"
 MODEL = "qwen3.5:9b"
@@ -71,7 +72,7 @@ TOOLS = [
             "parameters": 
             {
                 "type": "object",
-                "properties": {"path": {"type": "string", "description": "Folder to read, e.g. '.' for the current folder"}},
+                "properties": {"path": {"type": "string", "description": "File to read, e.g. 'chat.py'"}},
                 "required": ["path"],
             },
         },
@@ -90,27 +91,49 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": 
+        {
+            "name": "search_docs",
+            "description": "Search the user's mammal document. ALWAYS call this before answering any question about mammals, even if you think you know the answer. If the answer is not in the results, say you don't know. Mention the page number in your answer.",  
+            "parameters":
+            {
+                "type": "object", 
+                "properties": {"query": {"type": "string", "description": "What to search for, as a short question or phrase, e.g. 'lifecycle of mammals'"}}, 
+                "required": ["query"]
+            },
+        },
+    },
 ]
 
-FUNCTIONS = {"get_time": get_time, "list_dir": list_dir, "read_file": read_file, "save_note" : save_note}
+FUNCTIONS = {"get_time": get_time, "list_dir": list_dir, "read_file": read_file, "save_note" : save_note, "search_docs" : search_docs}
 
-SYSTEM = "...your system prompt from before..."
+SYSTEM = """You are a helpful assistant with tools. Use your tools to solve problems yourself before asking the user.
+If a file is not found, call list_dir and look for a similar name.
+
+For questions about mammals: always call search_docs first and answer only from its results. If they don't contain the answer, say so.
+End those answers with the file name and page number, like this: (mammal.pdf, page 4)."""
+
 messages = [{"role": "system", "content": SYSTEM + "\n\nThings you remember about the user:\n" + load_notes()}]
 
 def ask():
-    r = requests.post(URL, json={"model": MODEL, "messages": messages, "tools": TOOLS, "stream": False, "think": False})
+    r = requests.post(URL, json={"model": MODEL, "messages": messages, "tools": TOOLS, "stream": False, "think": False, "options": {"num_ctx": 16384}})
     r.raise_for_status()
     return r.json()["message"]
 
 
 while True:
     messages.append({"role": "user", "content": input("you> ")})
+    sources = []
     for step in range(10):
         msg = ask()
         messages.append(msg)
 
         if not msg.get("tool_calls"):
             print("bot>", msg["content"])
+            if sources:
+                print("searched:", ", ".join(dict.fromkeys(sources)))
             break
         
         for call in msg["tool_calls"]:
@@ -121,6 +144,8 @@ while True:
                 result = FUNCTIONS[name](**args)
             except Exception as e:
                 result = f"Error: {e}"   # which variable holds the tool's name?
+            if name == "search_docs":
+                sources += re.findall(r"\[(mammal\.pdf, page \d+)\]", result)
             messages.append({"role": "tool", "tool_name": name, "content": result})
     else:
         print("bot> Stopped: too many steps.")
