@@ -115,37 +115,46 @@ If a file is not found, call list_dir and look for a similar name.
 For questions about mammals: always call search_docs first and answer only from its results. If they don't contain the answer, say so.
 End those answers with the file name and page number, like this: (mammal.pdf, page 4)."""
 
-messages = [{"role": "system", "content": SYSTEM + "\n\nThings you remember about the user:\n" + load_notes()}]
+def new_chat():
+    return [{"role": "system", "content": SYSTEM + "\n\nThings you remember about the user:\n" + load_notes()}]
 
-def ask():
+
+def ask(messages):
     r = requests.post(URL, json={"model": MODEL, "messages": messages, "tools": TOOLS, "stream": False, "think": False, "options": {"num_ctx": 16384}})
     r.raise_for_status()
     return r.json()["message"]
 
 
-while True:
-    messages.append({"role": "user", "content": input("you> ")})
-    sources = []
+def run(messages, question):
+    messages.append({"role": "user", "content": question})
+    used = []       # tools it called
+    sources = []    # pages it was shown
     for step in range(10):
-        msg = ask()
+        msg = ask(messages)
         messages.append(msg)
 
         if not msg.get("tool_calls"):
-            print("bot>", msg["content"])
-            if sources:
-                print("searched:", ", ".join(dict.fromkeys(sources)))
-            break
-        
+            return msg["content"], used, sources
+
         for call in msg["tool_calls"]:
             name = call["function"]["name"]
             args = call["function"]["arguments"]
             print("[tool]", name)
+            used.append(name)   # remember which tool it called
             try:
                 result = FUNCTIONS[name](**args)
             except Exception as e:
-                result = f"Error: {e}"   # which variable holds the tool's name?
+                result = f"Error: {e}"
             if name == "search_docs":
                 sources += re.findall(r"\[(mammal\.pdf, page \d+)\]", result)
             messages.append({"role": "tool", "tool_name": name, "content": result})
-    else:
-        print("bot> Stopped: too many steps.")
+    return "Stopped: too many steps.", used, sources
+
+
+if __name__ == "__main__":
+    messages = new_chat()
+    while True:
+        answer, used, sources = run(messages, input("you> "))
+        print("bot>", answer)
+        if sources:
+            print("searched:", ", ".join(dict.fromkeys(sources)))
