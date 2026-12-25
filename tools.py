@@ -2,6 +2,7 @@ import datetime
 import requests
 import os
 import re
+import subprocess
 from embed import search_docs
 
 URL = "http://localhost:11434/api/chat"
@@ -32,6 +33,14 @@ def load_notes() -> str:
         return "No notes yet."
     with open("notes.txt") as f:
         return f.read()
+
+# terminal commands
+def run_command(command: str) -> str:
+    print("The agent wants to run:", command)
+    if input("Allow? [y/N] ").strip().lower() != 'y':   # which answer means yes?
+        return "The user refused this command. Do not try it again."
+    r = subprocess.run(command, shell=True, capture_output=True, text=True, timeout=30)
+    return (r.stdout + r.stderr)[-4000:] or "Done, no output."
 
 
 TOOLS = [
@@ -105,9 +114,23 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": 
+        {
+            "name": "run_command",
+            "description": "Run a Linux terminal command and return its output. Use this for questions about the computer, such as disk space, memory or running programs, and only when no other tool fits. The user must approve every command. Never delete or change files unless the user clearly asks for it.",
+            "parameters": 
+            {
+                "type": "object",
+                "properties": {"command": {"type": "string", "description": "The exact command to run, e.g. 'df -h'"}},
+                "required": ["command"],
+            },
+        },
+    },
 ]
 
-FUNCTIONS = {"get_time": get_time, "list_dir": list_dir, "read_file": read_file, "save_note" : save_note, "search_docs" : search_docs}
+FUNCTIONS = {"get_time": get_time, "list_dir": list_dir, "read_file": read_file, "save_note" : save_note, "search_docs" : search_docs, "run_command": run_command}
 
 SYSTEM = """You are a helpful assistant with tools. Use your tools to solve problems yourself before asking the user.
 If a file is not found, call list_dir and look for a similar name.
