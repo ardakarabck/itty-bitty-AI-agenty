@@ -1,5 +1,6 @@
 import time
-from tools import run, new_chat
+from tools import run, new_chat, MODEL
+print("model:", MODEL)
 
 # question, tool it should use (None = no tool), answer must contain at least one of these
 TESTS = [
@@ -12,6 +13,9 @@ TESTS = [
     ("What time is it?", "get_time", [":"]),
     ("What's 2+2?", None, ["4"]),
     ("Translate 'good morning' to Turkish.", None, ["günaydın"]),
+    ("Read chat.py and tell me which Python library it uses to talk to the model.", "read_file", ["requests"]),
+    ("Find the file in this folder that defines the similarity function. Which file is it?", "read_file", ["embed.py"]),
+    ("What is the body temperature of mammals, and what percentage of mammal species may be endangered?", "search_docs", ["37+20%", "98.6+20%", "37+20 percent"]),
 ]
 
 passed = 0
@@ -21,7 +25,7 @@ for question, tool, words in TESTS:
     seconds = time.time() - start
 
     tool_ok = (used == []) if tool is None else (tool in used)
-    answer_ok = any(w in answer.lower() for w in words)
+    answer_ok = any(all(part in answer.lower() for part in w.split("+")) for w in words)
     ok = tool_ok and answer_ok
     passed += ok
 

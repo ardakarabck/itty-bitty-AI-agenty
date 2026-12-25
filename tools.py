@@ -6,7 +6,7 @@ import subprocess
 from embed import search_docs
 
 URL = "http://localhost:11434/api/chat"
-MODEL = "qwen3.5:9b"
+MODEL = os.environ.get("MODEL", "qwen3.5:9b")
 
 # 1st tool I added
 def get_time() -> str:
@@ -42,6 +42,23 @@ def run_command(command: str) -> str:
     r = subprocess.run(command, shell=True, capture_output=True, text=True, timeout=30)
     return (r.stdout + r.stderr)[-4000:] or "Done, no output."
 
+def run_tests() -> str:
+    r = subprocess.run(["uv", "run", "pytest", "practice", "-q"], capture_output=True, text=True, timeout=60)
+    return (r.stdout + r.stderr)[-3000:]
+
+def write_file(path: str, content: str) -> str:
+    full = os.path.realpath(path)
+    allowed = os.path.realpath("practice")          # which folder may it write to?
+    if not full.startswith(allowed + os.sep):
+        return "Error: you can only write inside the practice folder."
+    if os.path.basename(full).startswith("test_"):
+        return "Error: you must not change the tests. Fix the code instead."
+    print(f"--- new content for {path} ---\n{content}\n---")
+    if input("Allow? [y/N] ").strip().lower() != "y":
+        return "The user refused this change."
+    with open(full, "w") as f:
+        f.write(content)
+    return "Saved. Run the tests again to check."
 
 TOOLS = [
     {
@@ -119,7 +136,7 @@ TOOLS = [
         "function": 
         {
             "name": "run_command",
-            "description": "Run a Linux terminal command and return its output. Use this for questions about the computer, such as disk space, memory or running programs, and only when no other tool fits. The user must approve every command. Never delete or change files unless the user clearly asks for it.",
+            "description": "Run a Linux terminal command and return its output. Use this for questions about the computer, such as disk space, memory or running programs, and only when no other tool fits. The user must approve every command. Never delete or change files unless the user clearly asks for it. Never use this to run tests or to edit files.",
             "parameters": 
             {
                 "type": "object",
@@ -128,22 +145,56 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": 
+        {
+            "name": "run_tests",
+            "description": "Run all tests in the practice folder and return which ones pass or fail. Always use this to run tests, before and after fixing code.",
+            "parameters": 
+            {
+                "type": "object", 
+                "properties": {}, 
+                "required": []
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": 
+        {
+            "name": "write_file",
+            "description": "Replace a file in the practice folder with new content. Read the file first, and always send the complete file, not just the changed lines. Always use this to edit files, never run_command.",
+            "parameters": 
+            {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "File to write, e.g. 'practice/calc.py'"},
+                    "content": {"type": "string", "description": "The complete new content of the file"},
+                },
+                "required": ["path", "content"],
+            },
+        },
+    },
 ]
 
-FUNCTIONS = {"get_time": get_time, "list_dir": list_dir, "read_file": read_file, "save_note" : save_note, "search_docs" : search_docs, "run_command": run_command}
+FUNCTIONS = {"get_time": get_time, "list_dir": list_dir, "read_file": read_file, "save_note" : save_note, "search_docs" : search_docs, "run_command": run_command, "run_tests" : run_tests, "write_file" : write_file}
 
 SYSTEM = """You are a helpful assistant with tools. Use your tools to solve problems yourself before asking the user.
 If a file is not found, call list_dir and look for a similar name.
 
+If you can answer directly, such as simple math, translation or small talk, do not call any tool.
+
 For questions about mammals: always call search_docs first and answer only from its results. If they don't contain the answer, say so.
-End those answers with the file name and page number, like this: (mammal.pdf, page 4)."""
+End those answers with the file name and page number, like this: (mammal.pdf, page 4).
+"""
 
 def new_chat():
     return [{"role": "system", "content": SYSTEM + "\n\nThings you remember about the user:\n" + load_notes()}]
 
 
 def ask(messages):
-    r = requests.post(URL, json={"model": MODEL, "messages": messages, "tools": TOOLS, "stream": False, "think": False, "options": {"num_ctx": 16384}})
+    r = requests.post(URL, json={"model": MODEL, "messages": messages, "tools": TOOLS, "stream": False, "think": False, "options": {"num_ctx": 16384, "temperature" : 0}})
     r.raise_for_status()
     return r.json()["message"]
 
