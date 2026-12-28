@@ -44,7 +44,7 @@ def run_command(command: str) -> str:
 
 def run_tests() -> str:
     r = subprocess.run(["uv", "run", "pytest", "practice", "-q"], capture_output=True, text=True, timeout=60)
-    return (r.stdout + r.stderr)[-3000:]
+    return (r.stdout + r.stderr)[-6000:]
 
 def write_file(path: str, content: str) -> str:
     full = os.path.realpath(path)
@@ -203,7 +203,7 @@ def run(messages, question):
     messages.append({"role": "user", "content": question})
     used = []       # tools it called
     sources = []    # pages it was shown
-    for step in range(10):
+    for step in range(25):
         msg = ask(messages)
         messages.append(msg)
 

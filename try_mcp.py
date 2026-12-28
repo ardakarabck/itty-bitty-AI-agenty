@@ -10,6 +10,8 @@ async def main():
             print(tool.name, "|", tool.description, "|", tool.input_schema)
         result = await client.call_tool("get_time", {})
         print(result.content[0].text)
+        result = await client.call_tool("list_dir", {"path": "."})
+        print(result.content[0].text)
 
 
 asyncio.run(main())
