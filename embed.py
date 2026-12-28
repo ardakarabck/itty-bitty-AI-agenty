@@ -1,4 +1,5 @@
 import requests
+import sys
 from pypdf import PdfReader
 
 def embed(text: str) -> list[float]:
@@ -23,13 +24,14 @@ for number, page in enumerate(PdfReader("mammal.pdf").pages, start=1):
             chunks.append(f"[mammal.pdf, page {number}]\n{piece}")   # which variable is the page number?
 
 index = [(chunk, embed(chunk)) for chunk in chunks]
-print("loaded", len(chunks), "pieces from mammal.pdf")
+print("loaded", len(chunks), "pieces from mammal.pdf", file=sys.stderr)
 
 n_max = 3
 def search_docs(query: str) -> str:
     q = embed(query)
     ranked = sorted(index, key=lambda item: similarity(q, item[1]), reverse=True)
-    return "\n\n".join(chunk for chunk, _ in ranked[:n_max])   # how many of the best pieces to return? try 2
+    results = "\n\n".join(chunk for chunk, _ in ranked[:n_max])
+    return results + "\n\nEnd your answer with the source, like this: (mammal.pdf, page 4)"
 
 
 if __name__ == "__main__":

@@ -48,7 +48,9 @@ async def main():
         tools = [to_ollama(t) for t in listed.tools]
         messages = [{"role": "system", "content": """You are a helpful assistant with tools. Use your tools to solve problems yourself before asking the user.
         You don't know the current time or which files exist, so always use a tool for those. The current folder is "."
-        If you can answer directly, such as simple math, translation or small talk, do not call any tool."""}]
+        If you can answer directly, such as simple math, translation or small talk, do not call any tool.
+        For questions about mammals: always call search_docs first and answer only from its results. If they don't contain the answer, say so.
+        End those answers with the file name and page number, like this: (mammal.pdf, page 4)."""}]
 
         print("tools:", [t["function"]["name"] for t in tools])
         while True:
